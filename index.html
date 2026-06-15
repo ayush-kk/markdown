@@ -1,0 +1,1269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Inkleaf by Ayush— Markdown Viewer & Exporter</title>
+<meta name="description" content="A fast, elegant markdown viewer with live preview, Mermaid diagrams, tables, and PDF/Word export." />
+
+<!-- Fonts -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=JetBrains+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+<!-- Markdown + extras (free CDN libraries) -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css" id="hljs-theme-dark">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-light.min.css" id="hljs-theme-light">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mermaid/10.9.1/mermaid.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.0.11/purify.min.js"></script>
+
+<!-- Export libs -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html-docx-js@0.3.1/dist/html-docx.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+
+<style>
+/* =========================================================
+   INKLEAF by Ayush — Markdown Viewer
+   Design tokens
+   ========================================================= */
+:root{
+  /* Light theme — "Paper & Ink" */
+  --paper:        #FAF7F0;
+  --paper-raised: #FFFFFF;
+  --ink:          #2B2A28;
+  --ink-soft:     #6B6660;
+  --rule:         #E4DDD0;
+  --accent:       #B5482A;   /* burnt sienna */
+  --accent-soft:  #F2E2D8;
+  --accent-2:     #3E6259;   /* deep moss, secondary accent */
+  --code-bg:      #F2EDE3;
+  --shadow:       0 1px 2px rgba(43,42,40,0.04), 0 8px 24px rgba(43,42,40,0.06);
+
+  --font-display: 'Fraunces', Georgia, serif;
+  --font-body:    'Inter', -apple-system, sans-serif;
+  --font-mono:    'JetBrains Mono', monospace;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+
+  --ease: cubic-bezier(.4,0,.2,1);
+}
+
+[data-theme="dark"]{
+  --paper:        #1B1A18;
+  --paper-raised: #232220;
+  --ink:          #EDE8E0;
+  --ink-soft:     #9C958C;
+  --rule:         #38362F;
+  --accent:       #E08055;
+  --accent-soft:  #3A2A22;
+  --accent-2:     #7FB0A3;
+  --code-bg:      #15140F;
+  --shadow:       0 1px 2px rgba(0,0,0,0.3), 0 8px 30px rgba(0,0,0,0.45);
+}
+
+*{ margin:0; padding:0; box-sizing:border-box; }
+
+html,body{ height:100%; }
+
+body{
+  font-family: var(--font-body);
+  background: var(--paper);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  transition: background .35s var(--ease), color .35s var(--ease);
+  overflow: hidden;
+}
+
+/* =========================================================
+   APP SHELL
+   ========================================================= */
+.app{
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  height: 100vh;
+}
+
+/* ---------- HEADER ---------- */
+.topbar{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:1rem;
+  padding: 0.85rem 1.5rem;
+  border-bottom: 1px solid var(--rule);
+  background: var(--paper-raised);
+  z-index: 30;
+}
+
+.brand{
+  display:flex;
+  align-items:center;
+  gap: 0.65rem;
+}
+
+.brand-mark{
+  width: 34px; height: 34px;
+  border-radius: 9px;
+  background: linear-gradient(145deg, var(--accent), var(--accent-2));
+  display:flex; align-items:center; justify-content:center;
+  flex-shrink:0;
+  box-shadow: var(--shadow);
+}
+.brand-mark svg{ width:18px; height:18px; }
+
+.brand-text{ display:flex; flex-direction:column; line-height:1.05; }
+.brand-text .name{
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 1.18rem;
+  letter-spacing: -0.01em;
+}
+.brand-text .tag{
+  font-size: 0.68rem;
+  color: var(--ink-soft);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-weight: 500;
+}
+
+.toolbar{
+  display:flex;
+  align-items:center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.btn{
+  display:inline-flex;
+  align-items:center;
+  gap: 0.4rem;
+  font-family: var(--font-body);
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  padding: 0.45rem 0.75rem;
+  cursor: pointer;
+  transition: all .18s var(--ease);
+  white-space: nowrap;
+}
+.btn:hover{
+  border-color: var(--accent);
+  color: var(--accent);
+  transform: translateY(-1px);
+}
+.btn:active{ transform: translateY(0); }
+.btn svg{ width:15px; height:15px; flex-shrink:0; }
+
+.btn-primary{
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFF8F2;
+}
+.btn-primary:hover{
+  background: var(--accent-2);
+  border-color: var(--accent-2);
+  color: #fff;
+}
+
+.btn-icon{
+  padding: 0.45rem;
+  width: 36px; height: 36px;
+  justify-content: center;
+}
+
+.divider-v{
+  width:1px; height:22px; background: var(--rule); margin: 0 0.25rem;
+}
+
+/* dropdown for export */
+.dropdown{ position: relative; }
+.dropdown-menu{
+  position:absolute; top: calc(100% + 6px); right:0;
+  background: var(--paper-raised);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow);
+  min-width: 180px;
+  padding: 0.35rem;
+  display:none;
+  flex-direction:column;
+  gap: 0.1rem;
+  z-index: 50;
+}
+.dropdown.open .dropdown-menu{ display:flex; }
+.dropdown-item{
+  display:flex; align-items:center; gap:0.6rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: var(--ink);
+  cursor: pointer;
+  border: none;
+  background: none;
+  text-align:left;
+  font-family: var(--font-body);
+  transition: background .15s var(--ease);
+}
+.dropdown-item:hover{ background: var(--accent-soft); color: var(--accent); }
+.dropdown-item svg{ width:16px; height:16px; opacity:.75; }
+
+/* ---------- MAIN ---------- */
+.main{
+  display:grid;
+  grid-template-columns: 1fr 1px 1fr;
+  min-height: 0;
+  overflow: hidden;
+  position: relative;
+}
+.main.preview-only .editor-pane{ display:none; }
+.main.preview-only{ grid-template-columns: 0 0 1fr; }
+.main.editor-only .preview-pane{ display:none; }
+.main.editor-only{ grid-template-columns: 1fr 0 0; }
+
+.pane{
+  display:flex;
+  flex-direction:column;
+  min-height:0;
+  overflow:hidden;
+}
+
+.pane-head{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  padding: 0.6rem 1.1rem;
+  border-bottom: 1px solid var(--rule);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  flex-shrink:0;
+}
+.pane-head .meta{
+  font-size:0.72rem;
+  font-weight:500;
+  letter-spacing:normal;
+  text-transform:none;
+  color: var(--ink-soft);
+  font-family: var(--font-mono);
+}
+
+.resizer{
+  background: var(--rule);
+  cursor: col-resize;
+  position: relative;
+  z-index: 10;
+}
+.resizer:hover{ background: var(--accent); }
+.resizer::after{
+  content:'';
+  position:absolute; top:0; bottom:0; left:-4px; right:-4px;
+}
+
+/* ---------- EDITOR ---------- */
+.editor-wrap{ flex:1; min-height:0; position:relative; }
+#editor{
+  width:100%; height:100%;
+  resize:none;
+  border:none;
+  outline:none;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 0.92rem;
+  line-height: 1.7;
+  padding: 1.25rem 1.5rem 4rem;
+  tab-size: 2;
+}
+#editor::placeholder{ color: var(--ink-soft); }
+
+/* line-number style left rail (subtle) */
+.editor-wrap::before{
+  content:'';
+}
+
+/* ---------- PREVIEW ---------- */
+.preview-scroll{
+  flex:1;
+  min-height:0;
+  overflow:auto;
+  display:flex;
+  justify-content:center;
+}
+#preview{
+  width:100%;
+  max-width: 760px;
+  padding: 2.5rem 2.25rem 6rem;
+  font-family: var(--font-body);
+  font-size: 1rem;
+  line-height: 1.75;
+  color: var(--ink);
+}
+
+/* Typography inside preview */
+#preview h1, #preview h2, #preview h3, #preview h4, #preview h5, #preview h6{
+  font-family: var(--font-display);
+  font-weight: 600;
+  line-height: 1.25;
+  margin: 1.8em 0 0.6em;
+  letter-spacing: -0.01em;
+}
+#preview h1{
+  font-size: 2.4rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 2px solid var(--rule);
+  margin-top: 0;
+}
+#preview h2{
+  font-size: 1.7rem;
+  padding-bottom: 0.35rem;
+  border-bottom: 1px solid var(--rule);
+}
+#preview h3{ font-size: 1.32rem; }
+#preview h4{ font-size: 1.1rem; }
+#preview p{ margin: 0.9em 0; }
+#preview a{ color: var(--accent); text-decoration: none; border-bottom: 1px solid var(--accent-soft); transition: border-color .15s; }
+#preview a:hover{ border-color: var(--accent); }
+
+#preview ul, #preview ol{ margin: 0.7em 0; padding-left: 1.6em; }
+#preview li{ margin: 0.35em 0; }
+#preview li::marker{ color: var(--accent); }
+
+#preview blockquote{
+  margin: 1.2em 0;
+  padding: 0.2em 1.2em;
+  border-left: 3px solid var(--accent);
+  background: var(--accent-soft);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  color: var(--ink-soft);
+}
+#preview blockquote p{ margin: 0.6em 0; }
+
+#preview hr{
+  border:none; border-top: 1px solid var(--rule);
+  margin: 2.2em 0;
+}
+
+#preview img{ max-width:100%; border-radius: var(--radius-md); }
+
+/* code */
+#preview code{
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  background: var(--code-bg);
+  padding: 0.15em 0.4em;
+  border-radius: 4px;
+}
+#preview pre{
+  background: var(--code-bg);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-md);
+  padding: 1rem 1.2rem;
+  overflow-x: auto;
+  margin: 1.2em 0;
+  position: relative;
+}
+#preview pre code{
+  background: none;
+  padding: 0;
+  font-size: 0.85rem;
+  line-height: 1.6;
+}
+.code-copy{
+  position:absolute; top:0.5rem; right:0.5rem;
+  background: var(--paper-raised);
+  border:1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  font-size: 0.7rem;
+  font-family: var(--font-body);
+  font-weight:600;
+  padding: 0.25rem 0.55rem;
+  cursor:pointer;
+  color: var(--ink-soft);
+  opacity:0;
+  transition: opacity .15s, color .15s, border-color .15s;
+}
+#preview pre:hover .code-copy{ opacity:1; }
+.code-copy:hover{ color: var(--accent); border-color: var(--accent); }
+
+/* tables */
+#preview table{
+  width:100%;
+  border-collapse: collapse;
+  margin: 1.4em 0;
+  font-size: 0.92rem;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  box-shadow: var(--shadow);
+}
+#preview th, #preview td{
+  border: 1px solid var(--rule);
+  padding: 0.6em 0.9em;
+  text-align: left;
+}
+#preview th{
+  background: var(--accent-soft);
+  font-family: var(--font-display);
+  font-weight: 600;
+  color: var(--ink);
+}
+#preview tbody tr:nth-child(even){ background: var(--paper-raised); }
+
+/* task list */
+#preview input[type="checkbox"]{
+  margin-right: 0.5em;
+  accent-color: var(--accent);
+}
+
+/* mermaid */
+.mermaid-wrap{
+  margin: 1.4em 0;
+  padding: 1.2rem;
+  background: var(--paper-raised);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-md);
+  display:flex;
+  justify-content:center;
+  overflow-x:auto;
+}
+.mermaid-wrap svg{ max-width: 100%; }
+.mermaid-error{
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-radius: var(--radius-sm);
+  padding: 0.8rem;
+  white-space: pre-wrap;
+}
+
+/* footnotes */
+#preview .footnotes{ font-size:0.85rem; color:var(--ink-soft); border-top:1px solid var(--rule); margin-top:2em; padding-top:1em; }
+
+/* scrollbars */
+*::-webkit-scrollbar{ width:10px; height:10px; }
+*::-webkit-scrollbar-track{ background: transparent; }
+*::-webkit-scrollbar-thumb{ background: var(--rule); border-radius: 6px; }
+*::-webkit-scrollbar-thumb:hover{ background: var(--ink-soft); }
+
+/* ---------- STATUS BAR ---------- */
+.statusbar{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  padding: 0.45rem 1.5rem;
+  border-top: 1px solid var(--rule);
+  background: var(--paper-raised);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--ink-soft);
+}
+.statusbar .stats{ display:flex; gap:1.2rem; }
+.statusbar .save-state{ display:flex; align-items:center; gap:0.4rem; }
+.save-dot{
+  width:7px; height:7px; border-radius:50%;
+  background: var(--accent-2);
+  transition: background .2s;
+}
+.save-dot.unsaved{ background: var(--accent); }
+
+/* ---------- TOAST ---------- */
+.toast{
+  position: fixed;
+  bottom: 4rem;
+  left: 50%;
+  transform: translateX(-50%) translateY(20px);
+  background: var(--ink);
+  color: var(--paper);
+  padding: 0.65rem 1.2rem;
+  border-radius: var(--radius-md);
+  font-size: 0.85rem;
+  font-weight: 500;
+  box-shadow: var(--shadow);
+  opacity: 0;
+  pointer-events:none;
+  transition: all .3s var(--ease);
+  z-index: 200;
+  display:flex; align-items:center; gap:0.5rem;
+}
+.toast.show{ opacity:1; transform: translateX(-50%) translateY(0); }
+.toast svg{ width:15px; height:15px; flex-shrink:0; color: var(--accent-2); }
+
+/* ---------- MODAL (shortcuts / help) ---------- */
+.modal-overlay{
+  position:fixed; inset:0;
+  background: rgba(20,18,15,0.45);
+  backdrop-filter: blur(3px);
+  display:flex; align-items:center; justify-content:center;
+  z-index: 100;
+  opacity:0; pointer-events:none;
+  transition: opacity .2s var(--ease);
+}
+.modal-overlay.open{ opacity:1; pointer-events:auto; }
+.modal{
+  background: var(--paper-raised);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+  width: min(480px, 90vw);
+  max-height: 80vh;
+  overflow:auto;
+  padding: 1.75rem;
+  transform: translateY(10px) scale(.98);
+  transition: transform .2s var(--ease);
+}
+.modal-overlay.open .modal{ transform: translateY(0) scale(1); }
+.modal h2{
+  font-family: var(--font-display);
+  font-size: 1.4rem;
+  margin-bottom: 1rem;
+  font-weight:600;
+}
+.shortcut-row{
+  display:flex; justify-content:space-between; align-items:center;
+  padding: 0.55rem 0;
+  border-bottom: 1px solid var(--rule);
+  font-size: 0.88rem;
+}
+.shortcut-row:last-child{ border-bottom:none; }
+kbd{
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  background: var(--code-bg);
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  padding: 0.15rem 0.45rem;
+}
+.modal-close{
+  position:absolute; top:1.1rem; right:1.1rem;
+  background:none; border:none; cursor:pointer;
+  color: var(--ink-soft); width:32px; height:32px;
+  display:flex; align-items:center; justify-content:center;
+  border-radius: var(--radius-sm);
+}
+.modal-close:hover{ background: var(--accent-soft); color: var(--accent); }
+.modal{ position:relative; }
+
+/* ---------- RESPONSIVE ---------- */
+@media (max-width: 880px){
+  .main{ grid-template-columns: 1fr !important; grid-template-rows: 1fr 1px 1fr; }
+  .resizer{ cursor: row-resize; height:1px; width:auto; }
+  .main.preview-only{ grid-template-rows: 0 0 1fr; }
+  .main.editor-only{ grid-template-rows: 1fr 0 0; }
+  .main.split .editor-pane, .main.split .preview-pane{ height:50%; }
+  .brand-text .tag{ display:none; }
+  .toolbar .btn span.label{ display:none; }
+  .toolbar .btn{ padding:0.45rem 0.55rem; }
+  .statusbar .stats span:nth-child(2),
+  .statusbar .stats span:nth-child(3){ display:none; }
+}
+
+@media (prefers-reduced-motion: reduce){
+  *{ transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+}
+
+/* visible focus for accessibility */
+a:focus-visible, button:focus-visible, textarea:focus-visible, .btn:focus-visible{
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* drag overlay */
+.drop-overlay{
+  position:fixed; inset:0;
+  background: rgba(181,72,42,0.08);
+  border: 3px dashed var(--accent);
+  display:none;
+  align-items:center; justify-content:center;
+  z-index: 150;
+  font-family: var(--font-display);
+  font-size: 1.4rem;
+  color: var(--accent);
+  pointer-events:none;
+}
+.drop-overlay.active{ display:flex; }
+
+/* print */
+@media print{
+  .topbar, .statusbar, .editor-pane, .resizer, .toast, .modal-overlay{ display:none !important; }
+  .main{ grid-template-columns: 1fr !important; }
+  .preview-scroll{ overflow:visible; }
+  #preview{ max-width:100%; padding:0; }
+}
+</style>
+</head>
+<body data-theme="light">
+
+<div class="app">
+
+  <!-- ===================== HEADER ===================== -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#FFF8F2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+      </div>
+      <div class="brand-text">
+        <span class="name">Inkleaf by Ayush</span>
+        <span class="tag">Markdown Studio</span>
+      </div>
+    </div>
+
+    <div class="toolbar">
+      <button class="btn" id="newBtn" title="New document">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+        <span class="label">New</span>
+      </button>
+      <button class="btn" id="openBtn" title="Open .md file">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>
+        <span class="label">Open</span>
+      </button>
+      <input type="file" id="fileInput" accept=".md,.markdown,.txt" hidden />
+
+      <div class="divider-v"></div>
+
+      <button class="btn" id="layoutEditor" title="Editor only">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/></svg>
+        <span class="label">Editor</span>
+      </button>
+      <button class="btn" id="layoutSplit" title="Split view">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M12 3v18"/></svg>
+        <span class="label">Split</span>
+      </button>
+      <button class="btn" id="layoutPreview" title="Preview only">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
+        <span class="label">Preview</span>
+      </button>
+
+      <div class="divider-v"></div>
+
+      <div class="dropdown" id="exportDropdown">
+        <button class="btn btn-primary" id="exportBtn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+          <span class="label">Export</span>
+        </button>
+        <div class="dropdown-menu">
+          <button class="dropdown-item" data-export="pdf">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
+            Export as PDF
+          </button>
+          <button class="dropdown-item" data-export="docx">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
+            Export as Word (.docx)
+          </button>
+          <button class="dropdown-item" data-export="html">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
+            Export as HTML
+          </button>
+          <button class="dropdown-item" data-export="md">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
+            Download .md
+          </button>
+        </div>
+      </div>
+
+      <button class="btn btn-icon" id="helpBtn" title="Keyboard shortcuts">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 015.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12" y2="17"/></svg>
+      </button>
+
+      <button class="btn btn-icon" id="themeBtn" title="Toggle dark / light mode">
+        <svg id="themeIconSun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+        <svg id="themeIconMoon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- ===================== MAIN ===================== -->
+  <div class="main split" id="mainArea">
+    <section class="pane editor-pane">
+      <div class="pane-head">
+        <span>Markdown</span>
+        <span class="meta" id="cursorMeta">Ln 1, Col 1</span>
+      </div>
+      <div class="editor-wrap">
+        <textarea id="editor" placeholder="# Start writing...
+
+Type or paste Markdown here. Try a mermaid diagram:
+
+\`\`\`mermaid
+graph TD
+  A[Start] --> B{Decision}
+  B -->|Yes| C[Continue]
+  B -->|No| D[Stop]
+\`\`\`
+" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
+      </div>
+    </section>
+
+    <div class="resizer" id="resizer"></div>
+
+    <section class="pane preview-pane">
+      <div class="pane-head">
+        <span>Preview</span>
+        <span class="meta" id="readingTime">0 min read</span>
+      </div>
+      <div class="preview-scroll">
+        <article id="preview"></article>
+      </div>
+    </section>
+  </div>
+
+  <!-- ===================== STATUS BAR ===================== -->
+  <footer class="statusbar">
+    <div class="stats">
+      <span id="wordCount">0 words</span>
+      <span id="charCount">0 characters</span>
+      <span id="lineCount">1 line</span>
+    </div>
+    <div class="save-state">
+      <span class="save-dot" id="saveDot"></span>
+      <span id="saveLabel">Saved locally</span>
+    </div>
+  </footer>
+
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 11-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+  <span id="toastText">Saved</span>
+</div>
+
+<!-- Drop overlay -->
+<div class="drop-overlay" id="dropOverlay">Drop your Markdown file to open it</div>
+
+<!-- Shortcuts modal -->
+<div class="modal-overlay" id="helpModal">
+  <div class="modal">
+    <button class="modal-close" id="closeHelp">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+    </button>
+    <h2>Keyboard shortcuts</h2>
+    <div class="shortcut-row"><span>Bold selection</span><kbd>Ctrl/⌘ + B</kbd></div>
+    <div class="shortcut-row"><span>Italic selection</span><kbd>Ctrl/⌘ + I</kbd></div>
+    <div class="shortcut-row"><span>Insert link</span><kbd>Ctrl/⌘ + K</kbd></div>
+    <div class="shortcut-row"><span>Save / download .md</span><kbd>Ctrl/⌘ + S</kbd></div>
+    <div class="shortcut-row"><span>Toggle dark mode</span><kbd>Ctrl/⌘ + J</kbd></div>
+    <div class="shortcut-row"><span>Toggle preview-only</span><kbd>Ctrl/⌘ + \</kbd></div>
+    <div class="shortcut-row"><span>Indent line</span><kbd>Tab</kbd></div>
+  </div>
+</div>
+
+<script>
+/* =========================================================
+   INKLEAF by Ayush— application logic
+   ========================================================= */
+(function(){
+  "use strict";
+
+  const editor   = document.getElementById('editor');
+  const preview  = document.getElementById('preview');
+  const mainArea = document.getElementById('mainArea');
+  const toast    = document.getElementById('toast');
+  const toastText= document.getElementById('toastText');
+
+  const STORAGE_KEY = 'inkleaf-doc';
+  const THEME_KEY   = 'inkleaf-theme';
+
+  /* ---------------- Marked + highlight.js setup ---------------- */
+  const renderer = new marked.Renderer();
+  let mermaidCounter = 0;
+  const pendingMermaid = [];
+
+  renderer.code = function(code, infostring) {
+    const lang = (infostring || '').trim().split(/\s+/)[0];
+
+    if (lang === 'mermaid') {
+      const id = 'mermaid-' + (++mermaidCounter);
+      pendingMermaid.push({ id, code });
+      return `<div class="mermaid-wrap" id="${id}" data-code="${encodeURIComponent(code)}"><pre style="margin:0;border:none;background:none;">${escapeHtml(code)}</pre></div>`;
+    }
+
+    let highlighted;
+    if (lang && hljs.getLanguage(lang)) {
+      highlighted = hljs.highlight(code, { language: lang }).value;
+    } else {
+      highlighted = hljs.highlightAuto(code).value;
+    }
+    return `<pre><button class="code-copy" type="button">Copy</button><code class="hljs ${lang ? 'language-'+lang : ''}">${highlighted}</code></pre>`;
+  };
+
+  function escapeHtml(str){
+    return str.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+
+  marked.setOptions({
+    renderer: renderer,
+    gfm: true,
+    breaks: false,
+    headerIds: true,
+    mangle: false,
+    pedantic: false
+  });
+
+  /* ---------------- Mermaid setup ---------------- */
+  function currentMermaidTheme(){
+    return document.body.dataset.theme === 'dark' ? 'dark' : 'default';
+  }
+  mermaid.initialize({ startOnLoad: false, theme: currentMermaidTheme(), securityLevel: 'strict' });
+
+  async function renderMermaidBlocks(){
+    if (!pendingMermaid.length) return;
+    mermaid.initialize({ startOnLoad: false, theme: currentMermaidTheme(), securityLevel: 'strict' });
+    for (const item of pendingMermaid) {
+      const el = document.getElementById(item.id);
+      if (!el) continue;
+      try {
+        const { svg } = await mermaid.render(item.id + '-svg', item.code);
+        el.innerHTML = svg;
+      } catch (err) {
+        el.innerHTML = `<div class="mermaid-error">Mermaid diagram error:\n${escapeHtml(err.message || String(err))}</div>`;
+      }
+    }
+    pendingMermaid.length = 0;
+  }
+
+  /* ---------------- Render pipeline ---------------- */
+  let renderTimer = null;
+  function scheduleRender(){
+    clearTimeout(renderTimer);
+    renderTimer = setTimeout(render, 120);
+  }
+
+  async function render(){
+    const raw = editor.value;
+    mermaidCounter = 0;
+    pendingMermaid.length = 0;
+
+    const rawHtml = marked.parse(raw);
+    const clean = DOMPurify.sanitize(rawHtml, {
+      ADD_TAGS: ['svg','path','g','foreignObject'],
+      ADD_ATTR: ['class','id','data-code','style','viewBox','d','transform','fill','stroke','stroke-width','x','y','x1','x2','y1','y2','cx','cy','r','points']
+    });
+    preview.innerHTML = clean;
+
+    await renderMermaidBlocks();
+    attachCodeCopyHandlers();
+    updateStats();
+    persist();
+  }
+
+  function attachCodeCopyHandlers(){
+    preview.querySelectorAll('.code-copy').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const code = btn.nextElementSibling.innerText;
+        navigator.clipboard.writeText(code).then(() => {
+          btn.textContent = 'Copied!';
+          setTimeout(() => btn.textContent = 'Copy', 1400);
+        });
+      });
+    });
+  }
+
+  /* ---------------- Stats ---------------- */
+  const wordCountEl   = document.getElementById('wordCount');
+  const charCountEl   = document.getElementById('charCount');
+  const lineCountEl   = document.getElementById('lineCount');
+  const readingTimeEl = document.getElementById('readingTime');
+  const cursorMetaEl  = document.getElementById('cursorMeta');
+
+  function updateStats(){
+    const text = editor.value;
+    const words = (text.match(/[^\s]+/g) || []).length;
+    const chars = text.length;
+    const lines = text.split('\n').length;
+    const minutes = Math.max(1, Math.round(words / 200));
+
+    wordCountEl.textContent = `${words.toLocaleString()} words`;
+    charCountEl.textContent = `${chars.toLocaleString()} characters`;
+    lineCountEl.textContent = `${lines.toLocaleString()} line${lines===1?'':'s'}`;
+    readingTimeEl.textContent = `${minutes} min read`;
+  }
+
+  function updateCursor(){
+    const pos = editor.selectionStart;
+    const before = editor.value.slice(0, pos);
+    const lines = before.split('\n');
+    const line = lines.length;
+    const col = lines[lines.length-1].length + 1;
+    cursorMetaEl.textContent = `Ln ${line}, Col ${col}`;
+  }
+
+  /* ---------------- Persistence ---------------- */
+  let saveTimer = null;
+  const saveDot = document.getElementById('saveDot');
+  const saveLabel = document.getElementById('saveLabel');
+
+  function persist(){
+    saveDot.classList.remove('unsaved');
+    saveLabel.textContent = 'Saved locally';
+    try { localStorage.setItem(STORAGE_KEY, editor.value); } catch(e) {}
+  }
+  function markUnsaved(){
+    saveDot.classList.add('unsaved');
+    saveLabel.textContent = 'Editing…';
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(persist, 600);
+  }
+
+  /* ---------------- Theme ---------------- */
+  const themeBtn = document.getElementById('themeBtn');
+  const sunIcon = document.getElementById('themeIconSun');
+  const moonIcon = document.getElementById('themeIconMoon');
+  const hljsLight = document.getElementById('hljs-theme-light');
+  const hljsDark  = document.getElementById('hljs-theme-dark');
+
+  function setTheme(theme, save=true){
+    document.body.dataset.theme = theme;
+    if (theme === 'dark') {
+      sunIcon.style.display = 'none';
+      moonIcon.style.display = '';
+      hljsLight.disabled = true;
+      hljsDark.disabled = false;
+    } else {
+      sunIcon.style.display = '';
+      moonIcon.style.display = 'none';
+      hljsLight.disabled = false;
+      hljsDark.disabled = true;
+    }
+    if (save) localStorage.setItem(THEME_KEY, theme);
+    render();
+  }
+
+  themeBtn.addEventListener('click', () => {
+    setTheme(document.body.dataset.theme === 'dark' ? 'light' : 'dark');
+  });
+
+  /* ---------------- Layout toggles ---------------- */
+  document.getElementById('layoutEditor').addEventListener('click', () => mainArea.className = 'main editor-only');
+  document.getElementById('layoutSplit').addEventListener('click', () => mainArea.className = 'main split');
+  document.getElementById('layoutPreview').addEventListener('click', () => mainArea.className = 'main preview-only');
+
+  /* ---------------- Resizer (split drag) ---------------- */
+  const resizer = document.getElementById('resizer');
+  let dragging = false;
+  resizer.addEventListener('mousedown', () => { dragging = true; document.body.style.userSelect='none'; });
+  window.addEventListener('mouseup', () => { dragging = false; document.body.style.userSelect=''; });
+  window.addEventListener('mousemove', (e) => {
+    if (!dragging) return;
+    const rect = mainArea.getBoundingClientRect();
+    const isRow = window.innerWidth <= 880;
+    if (!isRow) {
+      let pct = ((e.clientX - rect.left) / rect.width) * 100;
+      pct = Math.min(80, Math.max(20, pct));
+      mainArea.style.gridTemplateColumns = `${pct}% 1px ${100-pct}%`;
+    } else {
+      let pct = ((e.clientY - rect.top) / rect.height) * 100;
+      pct = Math.min(80, Math.max(20, pct));
+      mainArea.style.gridTemplateRows = `${pct}% 1px ${100-pct}%`;
+    }
+  });
+
+  /* ---------------- Toolbar text actions ---------------- */
+  function wrapSelection(before, after = before, placeholder = '') {
+    const start = editor.selectionStart, end = editor.selectionEnd;
+    const val = editor.value;
+    const selected = val.slice(start, end) || placeholder;
+    editor.value = val.slice(0, start) + before + selected + after + val.slice(end);
+    editor.selectionStart = start + before.length;
+    editor.selectionEnd = start + before.length + selected.length;
+    editor.focus();
+    markUnsaved(); scheduleRender();
+  }
+
+  /* ---------------- File: New / Open / Drop ---------------- */
+  document.getElementById('newBtn').addEventListener('click', () => {
+    if (editor.value.trim() && !confirm('Start a new document? Unsaved changes will be lost.')) return;
+    editor.value = '';
+    markUnsaved(); render();
+    showToast('New document created');
+  });
+
+  const fileInput = document.getElementById('openBtn');
+  const realFileInput = document.getElementById('fileInput');
+  fileInput.addEventListener('click', () => realFileInput.click());
+  realFileInput.addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (file) loadFile(file);
+  });
+
+  function loadFile(file){
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      editor.value = e.target.result;
+      markUnsaved(); render();
+      showToast(`Opened "${file.name}"`);
+    };
+    reader.readAsText(file);
+  }
+
+  /* drag & drop */
+  const dropOverlay = document.getElementById('dropOverlay');
+  let dragCounter = 0;
+  window.addEventListener('dragenter', (e) => { e.preventDefault(); dragCounter++; dropOverlay.classList.add('active'); });
+  window.addEventListener('dragleave', (e) => { dragCounter--; if (dragCounter<=0) dropOverlay.classList.remove('active'); });
+  window.addEventListener('dragover', (e) => e.preventDefault());
+  window.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dragCounter = 0;
+    dropOverlay.classList.remove('active');
+    const file = e.dataTransfer.files[0];
+    if (file) loadFile(file);
+  });
+
+  /* ---------------- Export ---------------- */
+  const exportDropdown = document.getElementById('exportDropdown');
+  document.getElementById('exportBtn').addEventListener('click', (e) => {
+    e.stopPropagation();
+    exportDropdown.classList.toggle('open');
+  });
+  document.addEventListener('click', () => exportDropdown.classList.remove('open'));
+
+  document.querySelectorAll('[data-export]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const type = btn.dataset.export;
+      exportDropdown.classList.remove('open');
+      if (type === 'md') downloadMarkdown();
+      else if (type === 'html') downloadHTML();
+      else if (type === 'pdf') exportPDF();
+      else if (type === 'docx') exportDocx();
+    });
+  });
+
+  function downloadBlob(content, filename, mime){
+    const blob = new Blob([content], { type: mime });
+    saveAs(blob, filename);
+  }
+
+  function downloadMarkdown(){
+    downloadBlob(editor.value, 'document.md', 'text/markdown;charset=utf-8');
+    showToast('Markdown file downloaded');
+  }
+
+  function buildStandaloneHTML(){
+    const isDark = document.body.dataset.theme === 'dark';
+    const styleVars = isDark ? `
+      --paper:#1B1A18;--paper-raised:#232220;--ink:#EDE8E0;--ink-soft:#9C958C;--rule:#38362F;
+      --accent:#E08055;--accent-soft:#3A2A22;--accent-2:#7FB0A3;--code-bg:#15140F;` : `
+      --paper:#FAF7F0;--paper-raised:#FFFFFF;--ink:#2B2A28;--ink-soft:#6B6660;--rule:#E4DDD0;
+      --accent:#B5482A;--accent-soft:#F2E2D8;--accent-2:#3E6259;--code-bg:#F2EDE3;`;
+
+    return `<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8">
+<title>Document</title>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{${styleVars}}
+body{font-family:'Inter',sans-serif;background:var(--paper);color:var(--ink);margin:0;padding:2.5rem 1.5rem;}
+article{max-width:760px;margin:0 auto;line-height:1.75;}
+h1,h2,h3,h4,h5,h6{font-family:'Fraunces',serif;font-weight:600;line-height:1.25;margin:1.8em 0 .6em;}
+h1{font-size:2.4rem;border-bottom:2px solid var(--rule);padding-bottom:.5rem;margin-top:0;}
+h2{font-size:1.7rem;border-bottom:1px solid var(--rule);padding-bottom:.35rem;}
+h3{font-size:1.32rem;} p{margin:.9em 0;}
+a{color:var(--accent);text-decoration:none;border-bottom:1px solid var(--accent-soft);}
+ul,ol{padding-left:1.6em;} li{margin:.35em 0;} li::marker{color:var(--accent);}
+blockquote{margin:1.2em 0;padding:.2em 1.2em;border-left:3px solid var(--accent);background:var(--accent-soft);color:var(--ink-soft);border-radius:0 8px 8px 0;}
+hr{border:none;border-top:1px solid var(--rule);margin:2.2em 0;}
+img{max-width:100%;border-radius:10px;}
+code{font-family:'JetBrains Mono',monospace;font-size:.85em;background:var(--code-bg);padding:.15em .4em;border-radius:4px;}
+pre{background:var(--code-bg);border:1px solid var(--rule);border-radius:10px;padding:1rem 1.2rem;overflow-x:auto;}
+pre code{background:none;padding:0;}
+table{width:100%;border-collapse:collapse;margin:1.4em 0;font-size:.92rem;}
+th,td{border:1px solid var(--rule);padding:.6em .9em;text-align:left;}
+th{background:var(--accent-soft);font-family:'Fraunces',serif;}
+tbody tr:nth-child(even){background:var(--paper-raised);}
+.mermaid-wrap{margin:1.4em 0;padding:1.2rem;background:var(--paper-raised);border:1px solid var(--rule);border-radius:10px;display:flex;justify-content:center;overflow-x:auto;}
+</style></head><body><article>${preview.innerHTML}</article></body></html>`;
+  }
+
+  function downloadHTML(){
+    downloadBlob(buildStandaloneHTML(), 'document.html', 'text/html;charset=utf-8');
+    showToast('HTML file downloaded');
+  }
+
+  async function exportPDF(){
+    showToast('Generating PDF…');
+    const { jsPDF } = window.jspdf;
+    const node = preview;
+
+    // temporary clone so export looks correct regardless of current theme width
+    const canvas = await html2canvas(node, {
+      scale: 2,
+      backgroundColor: getComputedStyle(document.body).getPropertyValue('--paper').trim() || '#ffffff',
+      useCORS: true
+    });
+
+    const imgData = canvas.toDataURL('image/png');
+    const pdf = new jsPDF('p', 'pt', 'a4');
+    const pageWidth = pdf.internal.pageSize.getWidth();
+    const pageHeight = pdf.internal.pageSize.getHeight();
+    const imgWidth = pageWidth - 60;
+    const imgHeight = (canvas.height * imgWidth) / canvas.width;
+
+    let heightLeft = imgHeight;
+    let position = 30;
+
+    pdf.addImage(imgData, 'PNG', 30, position, imgWidth, imgHeight);
+    heightLeft -= (pageHeight - 60);
+
+    while (heightLeft > 0) {
+      position = heightLeft - imgHeight + 30;
+      pdf.addPage();
+      pdf.addImage(imgData, 'PNG', 30, position, imgWidth, imgHeight);
+      heightLeft -= (pageHeight - 60);
+    }
+
+    pdf.save('document.pdf');
+    showToast('PDF downloaded');
+  }
+
+  function exportDocx(){
+    showToast('Generating Word document…');
+    const html = buildStandaloneHTML();
+    try {
+      const converted = window.htmlDocx.asBlob(html);
+      saveAs(converted, 'document.docx');
+      showToast('Word document downloaded');
+    } catch(err) {
+      showToast('Export failed — try PDF or HTML instead');
+    }
+  }
+
+  /* ---------------- Toast ---------------- */
+  let toastTimer = null;
+  function showToast(msg){
+    toastText.textContent = msg;
+    toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove('show'), 2200);
+  }
+
+  /* ---------------- Help modal ---------------- */
+  const helpModal = document.getElementById('helpModal');
+  document.getElementById('helpBtn').addEventListener('click', () => helpModal.classList.add('open'));
+  document.getElementById('closeHelp').addEventListener('click', () => helpModal.classList.remove('open'));
+  helpModal.addEventListener('click', (e) => { if (e.target === helpModal) helpModal.classList.remove('open'); });
+
+  /* ---------------- Keyboard shortcuts ---------------- */
+  editor.addEventListener('keydown', (e) => {
+    const mod = e.ctrlKey || e.metaKey;
+    if (mod && e.key.toLowerCase() === 'b') { e.preventDefault(); wrapSelection('**','**','bold text'); }
+    else if (mod && e.key.toLowerCase() === 'i') { e.preventDefault(); wrapSelection('_','_','italic text'); }
+    else if (mod && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      const start = editor.selectionStart, end = editor.selectionEnd;
+      const text = editor.value.slice(start,end) || 'link text';
+      wrapSelectionCustom(`[${text}](https://)`, start, end, text.length+1);
+    }
+    else if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); downloadMarkdown(); }
+    else if (e.key === 'Tab') {
+      e.preventDefault();
+      const start = editor.selectionStart, end = editor.selectionEnd;
+      editor.value = editor.value.slice(0,start) + '  ' + editor.value.slice(end);
+      editor.selectionStart = editor.selectionEnd = start + 2;
+      markUnsaved(); scheduleRender();
+    }
+  });
+
+  function wrapSelectionCustom(replacement, start, end, caretOffset){
+    editor.value = editor.value.slice(0,start) + replacement + editor.value.slice(end);
+    editor.selectionStart = editor.selectionEnd = start + caretOffset;
+    editor.focus();
+    markUnsaved(); scheduleRender();
+  }
+
+  document.addEventListener('keydown', (e) => {
+    const mod = e.ctrlKey || e.metaKey;
+    if (mod && e.key.toLowerCase() === 'j') { e.preventDefault(); setTheme(document.body.dataset.theme === 'dark' ? 'light' : 'dark'); }
+    if (mod && e.key === '\\') {
+      e.preventDefault();
+      mainArea.className = mainArea.className.includes('preview-only') ? 'main split' : 'main preview-only';
+    }
+    if (e.key === 'Escape') helpModal.classList.remove('open');
+  });
+
+  /* ---------------- Wire editor events ---------------- */
+  editor.addEventListener('input', () => { markUnsaved(); scheduleRender(); updateCursor(); });
+  editor.addEventListener('click', updateCursor);
+  editor.addEventListener('keyup', updateCursor);
+
+  /* ---------------- Init ---------------- */
+  const savedTheme = localStorage.getItem(THEME_KEY) ||
+    (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+
+  const savedDoc = localStorage.getItem(STORAGE_KEY);
+  const DEFAULT_DOC = `# Welcome to Inkleaf by Ayush
+
+A fast, elegant **Markdown** studio with live preview, diagrams, tables, and one-click export to PDF & Word.
+
+## Features
+
+- Live side-by-side preview
+- Syntax-highlighted code blocks
+- GitHub-flavored tables
+- Mermaid diagrams & flowcharts
+- Export to **PDF**, **Word**, **HTML**, or raw Markdown
+- Dark mode & light mode
+- Auto-save to your browser
+
+## Try a table
+
+| Feature | Status | Notes |
+|---|---|---|
+| Live preview | ✅ | Updates as you type |
+| Mermaid | ✅ | Diagrams render inline |
+| PDF export | ✅ | One click |
+| Word export | ✅ | .docx ready |
+
+## Try a diagram
+
+\`\`\`mermaid
+graph TD
+    A[Write Markdown] --> B{Looks good?}
+    B -->|Yes| C[Export to PDF / Word]
+    B -->|No| D[Keep editing]
+    D --> A
+\`\`\`
+
+## Try some code
+
+\`\`\`javascript
+function greet(name) {
+  return \`Hello, \${name}! Welcome to Inkleaf by Ayush.\`;
+}
+console.log(greet('world'));
+\`\`\`
+
+## Try a checklist
+
+- [x] Open Inkleaf
+- [x] Write some Markdown
+- [ ] Export your document
+- [ ] Share it with someone
+
+> Tip: Press **Ctrl/⌘ + \\\\** to toggle preview-only mode, perfect for presenting your document.
+
+---
+
+Everything you type is saved automatically in your browser, so you can pick up right where you left off.
+`;
+
+  editor.value = (savedDoc !== null && savedDoc !== '') ? savedDoc : DEFAULT_DOC;
+  setTheme(savedTheme, false);
+  updateCursor();
+  render();
+
+})();
+</script>
+</body>
+</html>
